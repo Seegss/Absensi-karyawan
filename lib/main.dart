@@ -31,7 +31,7 @@ class AbsensiApp extends StatelessWidget {
       title: 'Absensi Karyawan',
       theme: ThemeData(
         useMaterial3: true,
-        scaffoldBackgroundColor: const Color(0xFFF5F7FA),
+        scaffoldBackgroundColor: const Color(0xFFF4F7FB),
         colorScheme: ColorScheme.fromSeed(
           seedColor: const Color(0xFF1565C0),
         ),
@@ -50,6 +50,8 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   final _supabase = Supabase.instance.client;
+
+  int _selectedIndex = 0;
 
   late Timer _timer;
   String _waktuSekarang = '';
@@ -159,7 +161,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       builder: (context) => AlertDialog(
         title: const Text('Keluar Akun (Logout)'),
         content: const Text(
-          'Apakah Anda yakin ingin keluar dari akun ini? Anda perlu login kembali untuk melakukan absensi.',
+          'Apakah Anda yakin ingin keluar dari sesi ini? Anda tetap dapat masuk kembali dengan sidik jari atau email & password.',
         ),
         actions: [
           TextButton(
@@ -182,9 +184,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     try {
       await _supabase.auth.signOut();
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove('nama_karyawan');
-      await prefs.remove('id_karyawan');
 
       if (!mounted) return;
       Navigator.pushAndRemoveUntil(
@@ -198,6 +197,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         SnackBar(
           content: Text('Gagal logout: $e'),
           backgroundColor: Colors.red.shade700,
+          behavior: SnackBarBehavior.floating,
         ),
       );
     }
@@ -340,7 +340,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             ? FileImage(File(tempFotoPath!))
                             : null,
                     child: tempFotoPath == null || !File(tempFotoPath!).existsSync()
-                        ? const Icon(Icons.camera_alt,
+                        ? const Icon(Icons.camera_alt_rounded,
                             size: 32, color: Color(0xFF1565C0))
                         : null,
                   ),
@@ -421,7 +421,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         builder: (context) => AlertDialog(
           title: const Row(
             children: [
-              Icon(Icons.gpp_bad, color: Colors.red),
+              Icon(Icons.gpp_bad_rounded, color: Colors.red),
               SizedBox(width: 8),
               Expanded(child: Text('Lokasi Palsu Terdeteksi')),
             ],
@@ -446,6 +446,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         SnackBar(
           content: Text(_pesanLokasi),
           backgroundColor: Colors.red.shade700,
+          behavior: SnackBarBehavior.floating,
         ),
       );
       return;
@@ -457,7 +458,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         builder: (context) => AlertDialog(
           title: const Row(
             children: [
-              Icon(Icons.location_off, color: Colors.red),
+              Icon(Icons.location_off_rounded, color: Colors.red),
               SizedBox(width: 8),
               Expanded(child: Text('Di Luar Radius Kantor')),
             ],
@@ -544,6 +545,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               'Berhasil terkirim ke server! Absensi $jenisAbsen tercatat pada $waktuTercatat.',
             ),
             backgroundColor: Colors.green.shade700,
+            behavior: SnackBarBehavior.floating,
           ),
         );
       } catch (e) {
@@ -553,11 +555,395 @@ class _DashboardScreenState extends State<DashboardScreen> {
           SnackBar(
             content: Text('Gagal mengirim ke server Supabase: $e'),
             backgroundColor: Colors.red.shade700,
+            behavior: SnackBarBehavior.floating,
             duration: const Duration(seconds: 5),
           ),
         );
       }
     }
+  }
+
+  Widget _buildTabAbsensi(bool dalamRadius) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.04),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+            ],
+            border: Border.all(
+              color: _sedangCekLokasi
+                  ? Colors.grey.shade200
+                  : (dalamRadius ? Colors.green.shade300 : Colors.red.shade300),
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: _sedangCekLokasi
+                      ? Colors.grey.shade100
+                      : (dalamRadius ? Colors.green.shade50 : Colors.red.shade50),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  _sedangCekLokasi
+                      ? Icons.gps_not_fixed_rounded
+                      : (_terdeteksiFakeGps
+                          ? Icons.gpp_bad_rounded
+                          : (dalamRadius
+                              ? Icons.location_on_rounded
+                              : Icons.location_off_rounded)),
+                  size: 20,
+                  color: _sedangCekLokasi
+                      ? Colors.grey
+                      : (dalamRadius
+                          ? Colors.green.shade700
+                          : Colors.red.shade700),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  _pesanLokasi,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13.5,
+                    color: _sedangCekLokasi
+                        ? Colors.black54
+                        : (dalamRadius
+                            ? Colors.green.shade800
+                            : Colors.red.shade800),
+                  ),
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.refresh_rounded, size: 20),
+                tooltip: 'Perbarui GPS',
+                onPressed: _sedangCekLokasi ? null : _cekLokasiGPS,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.04),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                _tanggalSekarang,
+                style: const TextStyle(
+                  color: Colors.black54,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                _waktuSekarang,
+                style: const TextStyle(
+                  color: Color(0xFF0D47A1),
+                  fontSize: 42,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+        const Text(
+          'Status Absensi Hari Ini',
+          style: TextStyle(
+            fontSize: 16.5,
+            fontWeight: FontWeight.bold,
+            color: Colors.black87,
+          ),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: _buildStatusCard(
+                icon: Icons.login_rounded,
+                iconColor: Colors.green.shade700,
+                bgColor: Colors.green.shade50,
+                label: 'Jam Masuk',
+                waktu: _jamMasuk,
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: _buildStatusCard(
+                icon: Icons.logout_rounded,
+                iconColor: Colors.orange.shade700,
+                bgColor: Colors.orange.shade50,
+                label: 'Jam Pulang',
+                waktu: _jamPulang,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 22),
+        SizedBox(
+          width: double.infinity,
+          height: 54,
+          child: ElevatedButton.icon(
+            onPressed:
+                _sedangMengirimData ? null : () => _prosesAbsen('Masuk'),
+            icon: const Icon(Icons.face_rounded, color: Colors.white),
+            label: const Text(
+              'ABSENSI MASUK',
+              style: TextStyle(
+                fontSize: 15.5,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+                letterSpacing: 0.4,
+              ),
+            ),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF1565C0),
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          height: 54,
+          child: OutlinedButton.icon(
+            onPressed:
+                _sedangMengirimData ? null : () => _prosesAbsen('Pulang'),
+            icon: const Icon(Icons.face_retouching_natural_rounded,
+                color: Color(0xFF1565C0)),
+            label: const Text(
+              'ABSENSI PULANG',
+              style: TextStyle(
+                fontSize: 15.5,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF1565C0),
+                letterSpacing: 0.4,
+              ),
+            ),
+            style: OutlinedButton.styleFrom(
+              backgroundColor: Colors.white,
+              side: const BorderSide(color: Color(0xFF1565C0), width: 1.5),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 24),
+        const Text(
+          'Ringkasan Hari Ini',
+          style: TextStyle(
+            fontSize: 16.5,
+            fontWeight: FontWeight.bold,
+            color: Colors.black87,
+          ),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.04),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Column(
+            children: [
+              _buildRiwayatTile(
+                icon: Icons.login_rounded,
+                iconBgColor: Colors.green.shade50,
+                iconColor: Colors.green.shade700,
+                title: 'Absensi Masuk',
+                status: _statusMasuk,
+                fotoPath: _fotoMasukPath,
+              ),
+              const Divider(height: 1, indent: 16, endIndent: 16),
+              _buildRiwayatTile(
+                icon: Icons.logout_rounded,
+                iconBgColor: Colors.orange.shade50,
+                iconColor: Colors.orange.shade700,
+                title: 'Absensi Pulang',
+                status: _statusPulang,
+                fotoPath: _fotoPulangPath,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTabRiwayat() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Riwayat Absensi Server',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF0D47A1),
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Lihat rekap kehadiran dan bukti foto yang tersimpan di Supabase.',
+            style: TextStyle(fontSize: 13.5, color: Colors.black54),
+          ),
+          const SizedBox(height: 18),
+          SizedBox(
+            width: double.infinity,
+            height: 50,
+            child: ElevatedButton.icon(
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => RiwayatScreen(
+                      idKaryawan: _idKaryawan,
+                      namaKaryawan: _namaKaryawan,
+                    ),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.open_in_new_rounded, color: Colors.white),
+              label: const Text(
+                'BUKA DAFTAR RIWAYAT LENGKAP',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                ),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF1565C0),
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTabProfil() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Pengaturan Akun & Profil',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF0D47A1),
+            ),
+          ),
+          const SizedBox(height: 14),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.badge_rounded, color: Color(0xFF1565C0)),
+            title: const Text('Nama & ID Karyawan'),
+            subtitle: Text('$_namaKaryawan ($_idKaryawan)'),
+          ),
+          const Divider(),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading:
+                const Icon(Icons.face_retouching_natural, color: Color(0xFF1565C0)),
+            title: const Text('Registrasi Profil & Wajah'),
+            subtitle: const Text('Perbarui nama, ID, atau foto profil lokal'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: _bukaFormRegistrasiKaryawan,
+          ),
+          const SizedBox(height: 18),
+          SizedBox(
+            width: double.infinity,
+            height: 50,
+            child: OutlinedButton.icon(
+              onPressed: _konfirmasiLogout,
+              icon: Icon(Icons.logout_rounded, color: Colors.red.shade700),
+              label: Text(
+                'KELUAR AKUN (LOGOUT)',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: Colors.red.shade700,
+                ),
+              ),
+              style: OutlinedButton.styleFrom(
+                side: BorderSide(color: Colors.red.shade700, width: 1.5),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -568,299 +954,162 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _fotoProfilPath != null && File(_fotoProfilPath!).existsSync();
 
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: const Color(0xFFF5F7FA),
-        elevation: 0,
-        title: const Text(
-          'ABSENSI KARYAWAN',
-          style: TextStyle(
-            color: Colors.black87,
-            fontWeight: FontWeight.bold,
-            fontSize: 18,
-          ),
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.history, color: Color(0xFF1565C0)),
-            tooltip: 'Riwayat Absensi Server',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => RiwayatScreen(
-                    idKaryawan: _idKaryawan,
-                    namaKaryawan: _namaKaryawan,
-                  ),
-                ),
-              );
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.person_add_alt_1, color: Color(0xFF1565C0)),
-            tooltip: 'Registrasi Profil & Wajah',
-            onPressed: _bukaFormRegistrasiKaryawan,
-          ),
-          IconButton(
-            icon: Icon(Icons.logout, color: Colors.red.shade700),
-            tooltip: 'Keluar Akun (Logout)',
-            onPressed: _konfirmasiLogout,
-          ),
-        ],
-      ),
       body: Stack(
         children: [
           RefreshIndicator(
             onRefresh: _segarkanDashboard,
             child: SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(20.0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  InkWell(
-                    onTap: _bukaFormRegistrasiKaryawan,
-                    borderRadius: BorderRadius.circular(16),
-                    child: Container(
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF1565C0),
-                        borderRadius: BorderRadius.circular(16),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.fromLTRB(20, 48, 20, 28),
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0xFF0D47A1), Color(0xFF1976D2)],
                       ),
-                      child: Row(
-                        children: [
-                          CircleAvatar(
-                            radius: 30,
-                            backgroundColor: Colors.white,
-                            backgroundImage: adaFotoProfil
-                                ? FileImage(File(_fotoProfilPath!))
-                                : null,
-                            child: !adaFotoProfil
-                                ? const Icon(
-                                    Icons.person,
-                                    size: 36,
-                                    color: Color(0xFF1565C0),
-                                  )
-                                : null,
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                      borderRadius: BorderRadius.only(
+                        bottomLeft: Radius.circular(28),
+                        bottomRight: Radius.circular(28),
+                      ),
+                    ),
+                    child: Column(
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              'ABSENSI KARYAWAN',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 17,
+                                letterSpacing: 0.6,
+                              ),
+                            ),
+                            Row(
                               children: [
-                                const Text(
-                                  'Selamat datang,',
-                                  style: TextStyle(
-                                      color: Colors.white70, fontSize: 14),
+                                _buildHeaderAction(
+                                  icon: Icons.history_rounded,
+                                  tooltip: 'Tab Riwayat',
+                                  onTap: () => setState(() => _selectedIndex = 1),
                                 ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  _namaKaryawan,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.bold,
+                                const SizedBox(width: 8),
+                                _buildHeaderAction(
+                                  icon: Icons.person_add_alt_1_rounded,
+                                  tooltip: 'Registrasi Profil & Wajah',
+                                  onTap: _bukaFormRegistrasiKaryawan,
+                                ),
+                                const SizedBox(width: 8),
+                                _buildHeaderAction(
+                                  icon: Icons.logout_rounded,
+                                  tooltip: 'Keluar Akun (Logout)',
+                                  onTap: _konfirmasiLogout,
+                                  isDanger: true,
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 20),
+                        InkWell(
+                          onTap: _bukaFormRegistrasiKaryawan,
+                          borderRadius: BorderRadius.circular(20),
+                          child: Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.25),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                CircleAvatar(
+                                  radius: 28,
+                                  backgroundColor: Colors.white,
+                                  backgroundImage: adaFotoProfil
+                                      ? FileImage(File(_fotoProfilPath!))
+                                      : null,
+                                  child: !adaFotoProfil
+                                      ? const Icon(
+                                          Icons.person_rounded,
+                                          size: 32,
+                                          color: Color(0xFF1565C0),
+                                        )
+                                      : null,
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const Text(
+                                        'Selamat datang,',
+                                        style: TextStyle(
+                                          color: Colors.white70,
+                                          fontSize: 12.5,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        _namaKaryawan,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 19,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 3,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white
+                                              .withValues(alpha: 0.18),
+                                          borderRadius:
+                                              BorderRadius.circular(20),
+                                        ),
+                                        child: Text(
+                                          'ID: $_idKaryawan',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                  overflow: TextOverflow.ellipsis,
                                 ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  'ID: $_idKaryawan',
-                                  style: const TextStyle(
-                                      color: Colors.white70, fontSize: 13),
+                                const Icon(
+                                  Icons.edit_rounded,
+                                  color: Colors.white70,
+                                  size: 18,
                                 ),
                               ],
                             ),
                           ),
-                          const Icon(Icons.edit, color: Colors.white70, size: 20),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: _sedangCekLokasi
-                            ? Colors.grey.shade300
-                            : (dalamRadius
-                                ? Colors.green.shade300
-                                : Colors.red.shade300),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          _sedangCekLokasi
-                              ? Icons.gps_not_fixed
-                              : (_terdeteksiFakeGps
-                                  ? Icons.gpp_bad
-                                  : (dalamRadius
-                                      ? Icons.location_on
-                                      : Icons.location_off)),
-                          color: _sedangCekLokasi
-                              ? Colors.grey
-                              : (dalamRadius ? Colors.green : Colors.red),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            _pesanLokasi,
-                            style: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 14,
-                              color: _sedangCekLokasi
-                                  ? Colors.black54
-                                  : (dalamRadius
-                                      ? Colors.green.shade800
-                                      : Colors.red.shade800),
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.refresh, size: 20),
-                          tooltip: 'Perbarui GPS',
-                          onPressed: _sedangCekLokasi ? null : _cekLokasiGPS,
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 20),
-                  Text(
-                    _tanggalSekarang,
-                    style: const TextStyle(color: Colors.black54, fontSize: 16),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    _waktuSekarang,
-                    style: const TextStyle(
-                      color: Color(0xFF1565C0),
-                      fontSize: 40,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  const Text(
-                    'Status Absensi',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black87,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _buildStatusCard(
-                          icon: Icons.login,
-                          iconColor: Colors.green,
-                          label: 'Jam Masuk',
-                          waktu: _jamMasuk,
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: _buildStatusCard(
-                          icon: Icons.logout,
-                          iconColor: Colors.orange,
-                          label: 'Jam Pulang',
-                          waktu: _jamPulang,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 54,
-                    child: ElevatedButton.icon(
-                      onPressed: _sedangMengirimData
-                          ? null
-                          : () => _prosesAbsen('Masuk'),
-                      icon: const Icon(Icons.face, color: Colors.white),
-                      label: const Text(
-                        'ABSENSI MASUK',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF1565C0),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 54,
-                    child: OutlinedButton.icon(
-                      onPressed: _sedangMengirimData
-                          ? null
-                          : () => _prosesAbsen('Pulang'),
-                      icon: const Icon(Icons.face_retouching_natural,
-                          color: Color(0xFF1565C0)),
-                      label: const Text(
-                        'ABSENSI PULANG',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF1565C0),
-                        ),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        side: const BorderSide(
-                            color: Color(0xFF1565C0), width: 1.5),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 28),
-                  const Text(
-                    'Riwayat Hari Ini',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black87,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Column(
-                      children: [
-                        _buildRiwayatTile(
-                          icon: Icons.login,
-                          iconBgColor: Colors.green.shade50,
-                          iconColor: Colors.green,
-                          title: 'Absensi Masuk',
-                          status: _statusMasuk,
-                          fotoPath: _fotoMasukPath,
-                        ),
-                        const Divider(height: 1),
-                        _buildRiwayatTile(
-                          icon: Icons.logout,
-                          iconBgColor: Colors.orange.shade50,
-                          iconColor: Colors.orange,
-                          title: 'Absensi Pulang',
-                          status: _statusPulang,
-                          fotoPath: _fotoPulangPath,
-                        ),
-                      ],
-                    ),
+                  Padding(
+                    padding: const EdgeInsets.all(20.0),
+                    child: _selectedIndex == 0
+                        ? _buildTabAbsensi(dalamRadius)
+                        : (_selectedIndex == 1
+                            ? _buildTabRiwayat()
+                            : _buildTabProfil()),
                   ),
                 ],
               ),
@@ -890,12 +1139,63 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
         ],
       ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedIndex,
+        onDestinationSelected: (index) {
+          setState(() {
+            _selectedIndex = index;
+          });
+        },
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.fingerprint_outlined),
+            selectedIcon: Icon(Icons.fingerprint_rounded),
+            label: 'Absensi',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.history_outlined),
+            selectedIcon: Icon(Icons.history_rounded),
+            label: 'Riwayat',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline_rounded),
+            selectedIcon: Icon(Icons.person_rounded),
+            label: 'Profil',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeaderAction({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onTap,
+    bool isDanger = false,
+  }) {
+    return Material(
+      color: isDanger
+          ? Colors.red.shade600.withValues(alpha: 0.85)
+          : Colors.white.withValues(alpha: 0.16),
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Tooltip(
+          message: tooltip,
+          child: Padding(
+            padding: const EdgeInsets.all(8.0),
+            child: Icon(icon, color: Colors.white, size: 20),
+          ),
+        ),
+      ),
     );
   }
 
   Widget _buildStatusCard({
     required IconData icon,
     required Color iconColor,
+    required Color bgColor,
     required String label,
     required String waktu,
   }) {
@@ -903,23 +1203,37 @@ class _DashboardScreenState extends State<DashboardScreen> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: iconColor, size: 28),
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: bgColor,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, color: iconColor, size: 22),
+          ),
           const SizedBox(height: 12),
           Text(
             label,
-            style: const TextStyle(color: Colors.black54, fontSize: 14),
+            style: const TextStyle(color: Colors.black54, fontSize: 13),
           ),
           const SizedBox(height: 4),
           Text(
             waktu,
             style: const TextStyle(
               fontSize: 22,
-              fontWeight: FontWeight.bold,
+              fontWeight: FontWeight.w800,
               color: Colors.black87,
             ),
           ),
@@ -939,32 +1253,34 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final bool adaFoto = fotoPath != null && File(fotoPath).existsSync();
 
     return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       leading: adaFoto
           ? ClipRRect(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(10),
               child: Image.file(
                 File(fotoPath),
-                width: 44,
-                height: 44,
+                width: 46,
+                height: 46,
                 fit: BoxFit.cover,
               ),
             )
           : Container(
-              padding: const EdgeInsets.all(8),
+              padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
                 color: iconBgColor,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(10),
               ),
               child: Icon(icon, color: iconColor),
             ),
       title: Text(
         title,
-        style: const TextStyle(fontWeight: FontWeight.w500),
+        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5),
       ),
       trailing: Text(
         status,
         style: const TextStyle(
           fontWeight: FontWeight.bold,
+          fontSize: 13,
           color: Colors.black87,
         ),
       ),

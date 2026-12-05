@@ -25,22 +25,45 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _obscurePassword = true;
   bool _bisaSidikJari = false;
 
+  String _kunciBiometrik(String email) =>
+      'biometric_enabled_${email.toLowerCase()}';
+  String _kunciPassword(String email) =>
+      'saved_password_${email.toLowerCase()}';
+
   @override
   void initState() {
     super.initState();
-    _cekKetersediaanSidikJari();
+    _muatEmailTerakhirDanCekBiometrik();
+    _emailController.addListener(_cekKetersediaanSidikJari);
+  }
+
+  Future<void> _muatEmailTerakhirDanCekBiometrik() async {
+    final prefs = await SharedPreferences.getInstance();
+    final emailTersimpan = prefs.getString('last_login_email') ?? '';
+    if (emailTersimpan.isNotEmpty && _emailController.text.isEmpty) {
+      _emailController.text = emailTersimpan;
+    }
+    await _cekKetersediaanSidikJari();
   }
 
   Future<void> _cekKetersediaanSidikJari() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final sudahPernahLogin = prefs.getBool('biometric_enabled') ?? false;
-      final emailTersimpan = prefs.getString('last_login_email') ?? '';
-      final passwordTersimpan = await _secureStorage.read(key: 'saved_password');
+      final emailTarget = _emailController.text.trim().isNotEmpty
+          ? _emailController.text.trim()
+          : ((await SharedPreferences.getInstance())
+                  .getString('last_login_email') ??
+              '');
 
-      if (emailTersimpan.isNotEmpty && _emailController.text.isEmpty) {
-        _emailController.text = emailTersimpan;
+      if (emailTarget.isEmpty) {
+        if (mounted) setState(() => _bisaSidikJari = false);
+        return;
       }
+
+      final prefs = await SharedPreferences.getInstance();
+      final aktifUntukEmail =
+          prefs.getBool(_kunciBiometrik(emailTarget)) ?? false;
+      final passwordTersimpan =
+          await _secureStorage.read(key: _kunciPassword(emailTarget));
 
       final isSupported = await _localAuth.isDeviceSupported();
       final canCheck = await _localAuth.canCheckBiometrics;
@@ -49,16 +72,13 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(() {
         _bisaSidikJari = isSupported &&
             canCheck &&
-            sudahPernahLogin &&
-            emailTersimpan.isNotEmpty &&
+            aktifUntukEmail &&
             passwordTersimpan != null &&
             passwordTersimpan.isNotEmpty;
       });
     } catch (_) {
       if (!mounted) return;
-      setState(() {
-        _bisaSidikJari = false;
-      });
+      setState(() => _bisaSidikJari = false);
     }
   }
 
@@ -67,8 +87,9 @@ class _LoginScreenState extends State<LoginScreen> {
     String email,
     String password,
   ) async {
+    final emailAkun = (user.email ?? email).trim();
     final metadata = user.userMetadata ?? {};
-    final emailPrefix = (user.email ?? email).split('@').first;
+    final emailPrefix = emailAkun.split('@').first;
     final uidShort = user.id.length >= 5
         ? user.id.substring(0, 5).toUpperCase()
         : user.id.toUpperCase();
@@ -83,12 +104,20 @@ class _LoginScreenState extends State<LoginScreen> {
             : 'EMP-$uidShort';
 
     final prefs = await SharedPreferences.getInstance();
+    final idSebelumnya = prefs.getString('id_karyawan');
+    if (idSebelumnya != null && idSebelumnya != id) {
+      await prefs.remove('foto_profil_path');
+    }
+
     await prefs.setString('nama_karyawan', nama);
     await prefs.setString('id_karyawan', id);
-    await prefs.setString('last_login_email', user.email ?? email);
-    await prefs.setBool('biometric_enabled', true);
+    await prefs.setString('last_login_email', emailAkun);
+    await prefs.setBool(_kunciBiometrik(emailAkun), true);
 
-    await _secureStorage.write(key: 'saved_password', value: password);
+    await _secureStorage.write(
+      key: _kunciPassword(emailAkun),
+      value: password,
+    );
 
     if (!mounted) return;
     Navigator.pushReplacement(
@@ -106,6 +135,7 @@ class _LoginScreenState extends State<LoginScreen> {
         SnackBar(
           content: const Text('Email dan Password tidak boleh kosong!'),
           backgroundColor: Colors.orange.shade700,
+          behavior: SnackBarBehavior.floating,
         ),
       );
       return;
@@ -129,6 +159,7 @@ class _LoginScreenState extends State<LoginScreen> {
         SnackBar(
           content: Text('Login Gagal: ${e.message}'),
           backgroundColor: Colors.red.shade700,
+          behavior: SnackBarBehavior.floating,
         ),
       );
     } catch (e) {
@@ -137,6 +168,7 @@ class _LoginScreenState extends State<LoginScreen> {
         SnackBar(
           content: Text('Terjadi kesalahan: $e'),
           backgroundColor: Colors.red.shade700,
+          behavior: SnackBarBehavior.floating,
         ),
       );
     } finally {
@@ -166,7 +198,9 @@ class _LoginScreenState extends State<LoginScreen> {
       final emailTersimpan = _emailController.text.trim().isNotEmpty
           ? _emailController.text.trim()
           : (prefs.getString('last_login_email') ?? '');
-      final passwordTersimpan = await _secureStorage.read(key: 'saved_password');
+      final passwordTersimpan = emailTersimpan.isNotEmpty
+          ? await _secureStorage.read(key: _kunciPassword(emailTersimpan))
+          : null;
 
       if (emailTersimpan.isEmpty ||
           passwordTersimpan == null ||
@@ -175,9 +209,10 @@ class _LoginScreenState extends State<LoginScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: const Text(
-              'Kredensial belum tersimpan. Silakan login email & password sekali.',
+              'Kredensial akun ini belum tersimpan. Silakan login email & password sekali.',
             ),
             backgroundColor: Colors.orange.shade700,
+            behavior: SnackBarBehavior.floating,
           ),
         );
         return;
@@ -199,6 +234,7 @@ class _LoginScreenState extends State<LoginScreen> {
               'Gagal membuat sesi akun. Silakan login manual.',
             ),
             backgroundColor: Colors.red.shade700,
+            behavior: SnackBarBehavior.floating,
           ),
         );
       }
@@ -208,6 +244,7 @@ class _LoginScreenState extends State<LoginScreen> {
         SnackBar(
           content: Text('Autentikasi server gagal: ${e.message}'),
           backgroundColor: Colors.red.shade700,
+          behavior: SnackBarBehavior.floating,
         ),
       );
     } on PlatformException catch (e) {
@@ -217,6 +254,7 @@ class _LoginScreenState extends State<LoginScreen> {
           content:
               Text('Gagal memverifikasi sidik jari: ${e.message ?? e.code}'),
           backgroundColor: Colors.red.shade700,
+          behavior: SnackBarBehavior.floating,
         ),
       );
     } catch (e) {
@@ -225,6 +263,7 @@ class _LoginScreenState extends State<LoginScreen> {
         SnackBar(
           content: Text('Terjadi kesalahan biometrik: $e'),
           backgroundColor: Colors.red.shade700,
+          behavior: SnackBarBehavior.floating,
         ),
       );
     } finally {
@@ -234,6 +273,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   void dispose() {
+    _emailController.removeListener(_cekKetersediaanSidikJari);
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
@@ -242,73 +282,137 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24.0),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
+      backgroundColor: const Color(0xFFF4F7FB),
+      body: Column(
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(24, 64, 24, 36),
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF0D47A1), Color(0xFF1976D2)],
+              ),
+              borderRadius: BorderRadius.only(
+                bottomLeft: Radius.circular(32),
+                bottomRight: Radius.circular(32),
+              ),
+            ),
+            child: Column(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.16),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.35),
+                      width: 1.5,
+                    ),
+                  ),
+                  child: const Icon(
+                    Icons.verified_user_rounded,
+                    size: 46,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'ABSENSI KARYAWAN',
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                    letterSpacing: 0.8,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Presensi cerdas berbasis lokasi, wajah & biometrik',
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontSize: 13,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Center(
+              child: SingleChildScrollView(
                 padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1565C0).withValues(alpha: 0.1),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.fingerprint,
-                  size: 72,
-                  color: Color(0xFF1565C0),
-                ),
-              ),
-              const SizedBox(height: 20),
-              const Text(
-                'ABSENSI KARYAWAN',
-                style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF1565C0),
-                ),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Masuk menggunakan akun karyawan atau sidik jari',
-                style: TextStyle(color: Colors.black54, fontSize: 14),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 32),
-              Card(
-                color: Colors.white,
-                elevation: 1,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(20.0),
+                child: Container(
+                  padding: const EdgeInsets.all(22),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(24),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF0D47A1).withValues(alpha: 0.06),
+                        blurRadius: 20,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                  ),
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      const Text(
+                        'Masuk Akun',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF1A237E),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'Gunakan email & password terdaftar atau sidik jari',
+                        style: TextStyle(fontSize: 12.5, color: Colors.black54),
+                      ),
+                      const SizedBox(height: 20),
                       TextField(
                         controller: _emailController,
                         keyboardType: TextInputType.emailAddress,
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Email Karyawan',
-                          prefixIcon: Icon(Icons.email_outlined),
-                          border: OutlineInputBorder(),
+                          prefixIcon: const Icon(Icons.alternate_email_rounded),
+                          filled: true,
+                          fillColor: const Color(0xFFF8FAFC),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(color: Colors.grey.shade300),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(color: Colors.grey.shade300),
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 14),
                       TextField(
                         controller: _passwordController,
                         obscureText: _obscurePassword,
                         decoration: InputDecoration(
                           labelText: 'Password',
-                          prefixIcon: const Icon(Icons.lock_outline),
-                          border: const OutlineInputBorder(),
+                          prefixIcon: const Icon(Icons.lock_rounded),
+                          filled: true,
+                          fillColor: const Color(0xFFF8FAFC),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(color: Colors.grey.shade300),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(color: Colors.grey.shade300),
+                          ),
                           suffixIcon: IconButton(
                             icon: Icon(
                               _obscurePassword
-                                  ? Icons.visibility_off
-                                  : Icons.visibility,
+                                  ? Icons.visibility_off_rounded
+                                  : Icons.visibility_rounded,
                             ),
                             onPressed: () {
                               setState(() {
@@ -318,17 +422,18 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 22),
                       SizedBox(
                         width: double.infinity,
-                        height: 50,
+                        height: 52,
                         child: ElevatedButton(
                           onPressed: _isLoading ? null : _loginDenganEmail,
                           style: ElevatedButton.styleFrom(
                             backgroundColor: const Color(0xFF1565C0),
                             foregroundColor: Colors.white,
+                            elevation: 0,
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(14),
                             ),
                           ),
                           child: _isLoading
@@ -343,8 +448,9 @@ class _LoginScreenState extends State<LoginScreen> {
                               : const Text(
                                   'MASUK (LOGIN)',
                                   style: TextStyle(
-                                    fontSize: 16,
+                                    fontSize: 15,
                                     fontWeight: FontWeight.bold,
+                                    letterSpacing: 0.5,
                                   ),
                                 ),
                         ),
@@ -353,14 +459,16 @@ class _LoginScreenState extends State<LoginScreen> {
                         const SizedBox(height: 12),
                         SizedBox(
                           width: double.infinity,
-                          height: 50,
+                          height: 52,
                           child: OutlinedButton.icon(
-                            onPressed: _isLoading ? null : _loginDenganSidikJari,
-                            icon: const Icon(Icons.fingerprint, size: 24),
+                            onPressed:
+                                _isLoading ? null : _loginDenganSidikJari,
+                            icon: const Icon(Icons.fingerprint_rounded,
+                                size: 24),
                             label: const Text(
                               'MASUK DENGAN SIDIK JARI',
                               style: TextStyle(
-                                fontSize: 14,
+                                fontSize: 13.5,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
@@ -371,7 +479,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 width: 1.5,
                               ),
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
+                                borderRadius: BorderRadius.circular(14),
                               ),
                             ),
                           ),
@@ -381,9 +489,9 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
               ),
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
